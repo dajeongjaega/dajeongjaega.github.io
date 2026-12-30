@@ -151,7 +151,7 @@ h1,h2,h3,p{margin:0}
 .field.error .input{border-color:#b3261e}
 .field-msg{font-size:.9375rem;color:#b3261e;font-weight:600;display:none}
 @media (prefers-color-scheme:dark){.field.error .input{border-color:#ff9a8f}.field-msg{color:#ff9a8f}}
-.field.error .field-msg{display:block}
+.field.error .field-msg,.consent.error .field-msg{display:block}
 fieldset{margin:0;padding:0;border:0;min-width:0}
 legend{padding:0;margin-bottom:10px;font-size:1.0625rem;font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -162,6 +162,13 @@ legend{padding:0;margin-bottom:10px;font-size:1.0625rem;font-weight:600}
 .chip input:checked+span{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-strong)}
 .chip input:checked+span svg{display:block}
 .chip input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
+.consent{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface-200);padding:16px 18px;font-size:.9375rem;line-height:1.6}
+.consent p{margin:0 0 6px}
+.consent ul{margin:0 0 12px;padding-left:1.2em}
+.consent-check{display:flex;align-items:center;gap:10px;min-height:48px;font-size:1.0625rem;font-weight:600;cursor:pointer}
+.consent-check input{width:24px;height:24px;accent-color:var(--brand);flex:none}
+.consent.error{border:2px solid #b3261e}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .form-result{display:none;border-radius:var(--radius-md);background:var(--brand-soft);padding:20px;gap:12px;flex-direction:column}
 .form-result.show{display:flex}
 
@@ -407,9 +414,20 @@ legend{padding:0;margin-bottom:10px;font-size:1.0625rem;font-weight:600}
             <label class="chip"><input type="checkbox" name="service" value="방문목욕"><span><svg aria-hidden="true"><use href="#i-check"/></svg>방문목욕</span></label>
           </div>
         </fieldset>
+        <div class="consent" id="f-consent">
+          <p><strong>개인정보 수집·이용 동의 (필수)</strong></p>
+          <ul>
+            <li>수집 목적: 상담 신청 확인 및 상담 연락</li>
+            <li>수집 항목: 어르신 성함, 보호자 연락처, 관심 서비스</li>
+            <li>보관 기간: 상담 종료 후 1년 (이후 즉시 파기)</li>
+            <li>동의하지 않으실 수 있으며, 이 경우 온라인 신청은 어렵지만 전화(055-354-8777)로 상담받으실 수 있습니다.</li>
+          </ul>
+          <label class="consent-check"><input type="checkbox" id="consent">위 내용에 동의합니다</label>
+          <p class="field-msg" id="consent-msg">개인정보 수집·이용에 동의해 주셔야 신청할 수 있습니다.</p>
+        </div>
+        <div class="hp" aria-hidden="true"><label>웹사이트<input type="text" id="website" tabindex="-1" autocomplete="off"></label></div>
         <button class="btn btn-primary btn-block" type="submit">상담 신청하기</button>
         <div class="form-result" id="form-result" role="status" aria-live="polite"></div>
-        <p class="small muted">입력하신 정보는 상담 목적으로만 사용합니다.</p>
       </form>
     </div>
   </section>
@@ -438,7 +456,7 @@ legend{padding:0;margin-bottom:10px;font-size:1.0625rem;font-weight:600}
 <script>
 // 상담 신청을 받을 주소(Formspree, Google Apps Script 등)를 정하면 여기에 넣습니다.
 // 비어 있으면 신청 내용을 보내지 않고 전화 상담을 안내합니다.
-var FORM_ENDPOINT = "";
+var FORM_ENDPOINT = "https://script.google.com/macros/s/AKfycbyp1khIbRA6_IGyc6cFNfZb0uEN6f9XDzQXwG7mCrlaamo9dZ2ap-rdAQbGC1cqcyEJ/exec";
 
 (function(){
   var btn=document.querySelector('.menu-btn'), nav=document.getElementById('mobile-nav');
@@ -466,15 +484,18 @@ var FORM_ENDPOINT = "";
     var ok1=check('name',name.length>0), ok2=check('phone',phone.length>=9);
     if(!ok1){nameEl.focus();return}
     if(!ok2){phoneEl.focus();return}
+    var cEl=document.getElementById('consent'), cBox=document.getElementById('f-consent');
+    cBox.classList.toggle('error',!cEl.checked);
+    if(!cEl.checked){cEl.focus();return}
     var services=[].map.call(form.querySelectorAll('input[name=service]:checked'),function(c){return c.value});
     if(!FORM_ENDPOINT){
       show('<p><strong>온라인 접수는 준비 중입니다.</strong> 번거로우시겠지만 전화로 말씀해 주시면 바로 상담해 드립니다.</p><a class="btn btn-primary btn-block" href="tel:0553548777">055-354-8777 전화하기</a>');
       return;
     }
     var b=form.querySelector('button[type=submit]');b.disabled=true;b.textContent='보내는 중…';
-    fetch(FORM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
-      body:JSON.stringify({name:name,phone:phoneEl.value.trim(),services:services.join(', ')})})
-    .then(function(r){if(!r.ok)throw 0;form.reset();show('<p><strong>상담 신청을 받았습니다.</strong> 담당자가 곧 전화드리겠습니다.</p>')})
+    fetch(FORM_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({name:name,phone:phoneEl.value.trim(),services:services.join(', '),consent:true,from:'web',website:document.getElementById('website').value})})
+    .then(function(r){return r.json()}).then(function(j){if(!j.ok)throw 0;form.reset();cBox.classList.remove('error');show('<p><strong>상담 신청을 받았습니다.</strong> 담당자가 곧 전화드리겠습니다.</p>')})
     .catch(function(){show('<p><strong>신청이 전송되지 않았습니다.</strong> 전화로 말씀해 주세요.</p><a class="btn btn-primary btn-block" href="tel:0553548777">055-354-8777 전화하기</a>')})
     .finally(function(){b.disabled=false;b.textContent='상담 신청하기'});
   });
